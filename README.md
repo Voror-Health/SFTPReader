@@ -190,6 +190,10 @@ java -jar sftpreader-1.0-SNAPSHOT.jar <instance>
 - If the config DB's `logback` row uses the old `org.endeavourhealth.common.postgres.logdigest` appender, it must be
   changed, because that library is no longer in the WAR.
 - Hibernate 5.2 (from common core) runs with javassist 3.30, as in vhp-messaging-api. The reader barely uses it (core DAL only).
+- **EMIS org GUID → ODS code mapping** (`emis_organisation_map`): an activated org with no mapping fails the whole batch
+  with a generic error, the validator can fail just because a Slack alert can't name an org, and the static `agreedOrgIds`
+  list never resets. Behaviour and a proposed fix (resolve from the batch's files, then the map, then
+  `publisher_common.emis_organisation`) are in `docs/sftpreader-emis-org-mapping.md`. Not implemented yet.
 
 ## Troubleshooting
 
