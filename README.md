@@ -23,7 +23,7 @@ ProcessingId directory). Packages stay `org.endeavourhealth.sftpreader.*`. The r
 | `checkDpa` / `TestDPA` CLI commands | `OrganisationCache` (DSM DB) / Messaging API | `DpaCheck` → DataSteward |
 | Scheduler | `while (true)` | stops when the webapp is undeployed (`SftpReaderTaskScheduler.stop()`); getters for the status page |
 | JAXB API | `jakarta.xml.bind-api:2.3.2` | `javax.xml.bind:jaxb-api:2.3.1` (same `javax.xml.bind` API; the old coordinates clash with the 4.x jar Jersey 3 needs) |
-| BouncyCastle | `*-jdk15on` 1.70 | `*-jdk18on` 1.86 (as on `vor-sync`) |
+| BouncyCastle | `*-jdk15on` 1.70 | `*-jdk18on` 1.86 (as on `vor-sync`), the only copy: the jdk15on 1.60 jars `keycloak-common` and `keycloak-core` bring in are excluded (2026-12-02; with both, Tomcat could load the old one and PGP decryption failed). `BouncyCastleClasspathTest` guards this |
 | SFTP Reader database | MySQL (`MySqlDataLayer`) or legacy PostgreSQL (`PostgresDataLayer`), picked from the JDBC connection | **MySQL only.** `PostgresDataLayer` / `PostgresConfigurationLock` and the Postgres DB scripts are removed. The reader's database comes from the `database` config row (`model/SftpReaderDb`), which refuses any JDBC url that isn't `jdbc:mysql:`. The `Main` utilities keep only their MySQL SQL. `MySqlDataLayer` throws `SftpReaderException` instead of the postgres library's `PgStoredProcException`, so the binary-only `common:postgres` library is no longer needed |
 
 Unchanged: `app_id` = `sftpreader`, app sub-id = the instance name, the rest of the SFTP Reader database schema (MySQL 8,
@@ -151,8 +151,8 @@ The build makes two deployables from the same code. **Run one or the other for a
 
 ### As a stand-alone jar (how the original was deployed)
 
-`target/` holds `sftpreader-1.0-SNAPSHOT.jar` (next to the WAR) and five BouncyCastle jars (`bc*.jar`). Deploy the
-jar together with those five, in one folder: the BouncyCastle jars
+`target/` holds `sftpreader-1.0-SNAPSHOT.jar` (next to the WAR) and three BouncyCastle jars (`bc*.jar`). Deploy the
+jar together with those three, in one folder: the BouncyCastle jars
 are signed, so they stay outside the main jar and are found through its manifest `Class-Path`, as in the original.
 
 ```bash

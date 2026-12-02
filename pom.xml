@@ -187,14 +187,24 @@
             because core's UserCache links against it and keycloak-core. keycloak-core/-common are listed
             explicitly, as in the original pom ("specifically include as excluded from eds-common"), so those
             library classes still link. Nothing here registers or calls them; no Keycloak adapters are bundled.
+
+            Their BouncyCastle (jdk15on 1.60) is excluded: it has the same classes as the jdk18on jars
+            below, and Tomcat loads whichever jar it lists first. With the old one, PGP decryption fails with
+            NoSuchMethodError BigIntegers.writeUnsignedByteArray (seen on the first Docker install, 2026-12-02).
         -->
         <dependency>
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-common</artifactId>
+            <exclusions>
+                <exclusion><groupId>org.bouncycastle</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-core</artifactId>
+            <exclusions>
+                <exclusion><groupId>org.bouncycastle</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ================================================================== -->
@@ -410,10 +420,8 @@
                                 <manifestEntries>
                                     <Main-Class>org.endeavourhealth.sftpreader.Main</Main-Class>
                                     <!-- the signed BouncyCastle jars stay outside the jar (copied below, without
-                                         version numbers so this list doesn't change with the versions).
-                                         The jdk18on jars come first so they win over the old jdk15on ones
-                                         that the Endeavour libraries bring in. -->
-                                    <Class-Path>bcprov-jdk18on.jar bcpg-jdk18on.jar bcutil-jdk18on.jar bcpkix-jdk15on.jar bcprov-jdk15on.jar</Class-Path>
+                                         version numbers so this list doesn't change with the versions). -->
+                                    <Class-Path>bcprov-jdk18on.jar bcpg-jdk18on.jar bcutil-jdk18on.jar</Class-Path>
                                     <Multi-Release>true</Multi-Release>
                                 </manifestEntries>
                             </archive>
