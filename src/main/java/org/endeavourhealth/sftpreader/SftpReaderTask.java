@@ -812,7 +812,11 @@ public class SftpReaderTask implements Runnable {
             //SD-184 before we start throwing data at DDS we should check if we have a DPA, otherwise it'll be rejected anyway
             boolean hasDpa = DpaCheck.checkForDpa(organisationId);
             if (!hasDpa) {
-                throw new Exception("Skipping posting to Messaging API because no DPA exists");
+                // VHP 2026-12-03: name the organisation that was looked up (for EMIS its ODS code), so the missing DPA
+                // can be found in DataSteward without working it out from the batch split
+                throw new Exception("Skipping posting to Messaging API because no DPA exists for organisation '"
+                        + organisationId + "' (batch split " + batchSplitId + ", configuration "
+                        + dbConfiguration.getConfigurationId() + "): add it as a publisher to a DPA in DataSteward");
             }
 
             SftpNotificationCreator sftpNotificationCreator = ImplementationActivator.createSftpNotificationCreator(dbConfiguration);
