@@ -18,14 +18,19 @@ on:
 
 permissions:
   contents: write   # create the release
-  packages: read    # read the libraries from GitHub Packages
+  packages: read    # read the libraries from GitHub Packages (write: this repository publishes some too)
 
 env:
-  LIBS_REPO_URL: https://maven.pkg.github.com/Voror-Health/vhp-libraries
+  # Maven repositories to read from (space-separated): vhp-libraries, plus any other repository whose packages this
+  # app uses. This repository needs read access to each (see the top of the file).
+  LIBS_REPO_URLS: "https://maven.pkg.github.com/Voror-Health/vhp-libraries"
   # Files to publish (globs, relative to the repository root). Each glob must match at least one file.
   ASSETS: "target/vhp-sftpreader.war target/sftpreader-*.jar target/bc*.jar"
   # Folders packed into <repo>-db.tar.gz (schema, migrations, seed SQL). Empty for none.
   DB_DIRS: "db"
+  # Maven modules (-pl list) deployed to this repository's GitHub Packages on every push, for other apps to use.
+  # Empty for none.
+  DEPLOY_MODULES: ""
 
 jobs:
   build:
@@ -41,33 +46,44 @@ jobs:
           overwrite-settings: false
 
       # Credentials are read from the environment by Maven at run time; nothing secret is written to disk.
-      - name: Maven settings (library repository)
+      # Repository ids: github (vhp-libraries, also the deploy target's credentials), github-1, github-2 ...
+      - name: Maven settings (library repositories)
         run: |
+          set -euo pipefail
           mkdir -p ~/.m2
+          servers=""; repos=""; i=0
+          for url in $LIBS_REPO_URLS; do
+            id=github; [ "$i" -gt 0 ] && id="github-$i"
+            servers="$servers<server><id>$id</id><username>\${env.GITHUB_ACTOR}</username><password>\${env.PACKAGES_TOKEN}</password></server>"
+            repos="$repos<repository><id>$id</id><url>$url</url><releases><enabled>true</enabled></releases><snapshots><enabled>true</enabled></snapshots></repository>"
+            i=$((i + 1))
+          done
           cat > ~/.m2/settings.xml <<EOF
           <settings>
             <!-- The Endeavour poms redefine the central and snapshots repository ids to
                  maven.endeavourhealth.net, which no longer exists. Send both to Maven Central. -->
             <mirrors><mirror><id>maven-central</id><mirrorOf>central,snapshots</mirrorOf>
               <url>https://repo.maven.apache.org/maven2</url></mirror></mirrors>
-            <servers>
-              <server><id>github</id><username>\${env.GITHUB_ACTOR}</username><password>\${env.PACKAGES_TOKEN}</password></server>
-            </servers>
-            <profiles><profile><id>vhp-libraries</id><repositories>
-              <repository><id>github</id><url>${LIBS_REPO_URL}</url>
-                <releases><enabled>true</enabled></releases><snapshots><enabled>true</enabled></snapshots></repository>
-            </repositories></profile></profiles>
+            <servers>$servers</servers>
+            <profiles><profile><id>vhp-libraries</id><repositories>$repos</repositories></profile></profiles>
             <activeProfiles><activeProfile>vhp-libraries</activeProfile></activeProfiles>
           </settings>
           EOF
 
-      # endeavour-cache.version: discovery-versions pins cache 1.5-SNAPSHOT, which only ever existed on the old
-      # Endeavour Artifactory; the source (and vhp-libraries) is 1.6-SNAPSHOT, with the same classes. Remove
-      # this once discovery-versions is corrected.
       - name: Build and test
         env:
           PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || github.token }}
-        run: mvn -B -U -Dendeavour-cache.version=1.6-SNAPSHOT package
+        run: mvn -B -U package
+
+      # Only after the build and tests passed, and not for pull requests. -am also deploys the parent pom,
+      # which the modules' poms need. A SNAPSHOT is re-published on every push; a v* tag publishes it too.
+      - name: Publish libraries to GitHub Packages
+        if: env.DEPLOY_MODULES != '' && github.event_name != 'pull_request'
+        env:
+          PACKAGES_TOKEN: ${{ github.token }}
+        run: >-
+          mvn -B -DskipTests deploy -pl "$DEPLOY_MODULES" -am
+          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
 
       - name: Collect release files
         run: |

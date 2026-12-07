@@ -177,6 +177,32 @@ java -jar sftpreader-1.0-SNAPSHOT.jar <instance>
   ```
   With just `<instance>`, `Main` still runs the reader outside Tomcat, as the old jar did.
 
+## Medicus (MEDICUSCSV)
+
+Added 2026-12-07 for the new Medicus GP system's IM1 bulk data extracts (`implementations/medicus/`). The transform is
+in endeavour\Transforms. Mapping, gaps and open questions are in `docs/medicus-csv-transform.md`.
+
+- **Raw files:** one ZIP per practice per run, `{full|delta}-{odsCode}-{definition name}-{yyyy-mm-dd}.zip`. `.gpg` is
+  appended when the ZIP is GPG encrypted (decrypted with the configuration's `configuration_pgp` keys; a signature is
+  checked only if the file is signed) and `.b64` when it was sent unencrypted over MESH (base64-decoded). The raw file
+  type is `Extract`. `db/migrations/2026-12-07_medicus_interface_type.sql` adds the interface type.
+- **Batch** = run date (`yyyy-MM-dd`). A batch holds every practice's ZIP for that date. A ZIP that arrives later
+  makes a new batch with the same identifier. Two ZIPs for one practice in a batch (e.g. a full and a delta) fail the batch.
+- **Unzip:** into `{temp}/{batch}/Unzipped/{ODS}`. Every entry must be an `{ODS}-{table}.csv` for the practice the
+  ZIP is named for: no other files, no `..`, no duplicates. The decoded ZIP is deleted once unzipped.
+- **Split:** nothing to split by column. Each practice's CSVs are copied to `{batch}/Split/{ODS}/`, one batch split per
+  practice, with the ODS code as the organisation id.
+- **Bulk** = the ZIP name starts `full-`. **Has patient data** = the patient or coded-entry file has a row.
+- **Extract date and cutoff** = the run date. **Out-of-order** batches are handled as for TPP.
+
+**MESH is out of scope for now** (decided 2026-12-07). Medicus can deliver by SFTP or MESH, and only SFTP is
+supported. MESH delivery will be added later: receiving from MESH, joining the 75 MB chunks and putting the files
+where the reader polls. Until then, set up Medicus feeds for SFTP delivery. The `.b64` decoding above is already in
+place for that day.
+
+Not covered either: symmetric (passphrase) GPG (PgpUtil only does public-key encryption), and corrected ZIPs re-sent for a
+date and practice already notified (`removeAlreadyNotifiedFiles` drops files at the same path).
+
 ## Known limitations / follow-ups
 
 - **Service-to-service auth** relies on a Casdoor service user (password grant) until the app-token roles issue
@@ -208,7 +234,7 @@ java -jar sftpreader-1.0-SNAPSHOT.jar <instance>
 
 ## Tests
 
-`mvn test` (55 tests):
+`mvn test` (64 tests):
 
 - `CasdoorSendersTest`: `EdsSender` sends the Casdoor bearer token (password grant), reuses it, drops it after a 401, and fails clearly when not configured. `DpaCheck` goes to DataSteward
   with the same token and normalises parent/child codes. All of it runs against local HTTP stand-ins.
@@ -216,6 +242,10 @@ java -jar sftpreader-1.0-SNAPSHOT.jar <instance>
 - `DbInstanceEdsPerConfigurationTest`: per-configuration `temp_directory` / `shared_storage_path` override the `storage` row for that configuration only.
   `NotificationPayloadPathTest`: the real notification creator over real files sends relative paths for the default root and absolute ones for a configuration's own root.
   The `configuration` column check in `MySqlDataLayer` needs a real MySQL and is **not** tested.
+- `MedicusSftpReaderTest`: Medicus file names, then a batch of three practices on real files: a full plain ZIP, a
+  `.b64` delta and a `.gpg` delta encrypted to a key generated in the test. They go through unzip, validation,
+  split, bulk and patient-data detection, and the notification payload. Also tests the refusals (another practice's
+  CSV, `..`, non-CSV entries, two ZIPs for one practice, `.gpg` with no PGP configuration) and the sequencing.
 - `Tomcat11SmokeTest`: deploys the real `web.xml`/`context.xml` on embedded Tomcat 11 with a stand-in valve that
   applies web.xml's `protected_paths`/`required_roles`. It checks the 401/403/200 on `/api/status`, the open static page,
   that deployment doesn't wait for the reader, and that with no config DB the reader reports `FAILED` and undeploys cleanly.

@@ -41,6 +41,10 @@ public class ImplementationActivator {
 
         }  else if (contentType.equalsIgnoreCase("IMPERIALCSV")) {
             return "org.endeavourhealth.sftpreader.implementations.imperial.Imperial";
+        } else if (contentType.equalsIgnoreCase("MEDICUSCSV")) {
+            //VHP 2026-12-07: Medicus IM1 bulk data extracts (one ZIP per practice per day)
+            return "org.endeavourhealth.sftpreader.implementations.medicus.Medicus";
+
         } else if (contentType.equalsIgnoreCase("NEMSXML")){
             return "org.endeavourhealth.sftpreader.implementations.nems.Nems";
         }
