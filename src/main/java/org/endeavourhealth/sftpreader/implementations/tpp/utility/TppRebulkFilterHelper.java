@@ -30,6 +30,12 @@ import java.util.Set;
 public class TppRebulkFilterHelper {
     private static final Logger LOG = LoggerFactory.getLogger(TppRebulkFilterHelper.class);
 
+    //VHP: the hash tables and the tmp tables loaded against them name the same character set and collation, so the
+    //comparison in loadDataToTempTable doesn't depend on the defaults of sftpreader_hashes and tmp. latin1 /
+    //latin1_swedish_ci is what the original servers (MySQL 5.7 defaults) gave both. Hash tables created before this
+    //change keep their own collation; the CAST(... AS BINARY) there covers those.
+    private static final String HASH_TABLE_CHARSET = " DEFAULT CHARACTER SET latin1 COLLATE latin1_swedish_ci";
+
     /**
      * This method is used to filter the duplicates. The method creates hash codes for input records and compares those with database for duplication.
      * After comparision it produces the extract without any duplicates to be further processed by Message Transformer
@@ -246,7 +252,7 @@ public class TppRebulkFilterHelper {
                 + "dt_last_updated datetime NOT NULL, "
                 + "CONSTRAINT pk PRIMARY KEY (record_id), "
                 + "INDEX ix_id_date  (record_id, dt_last_updated, record_hash)"
-                + ") ROW_FORMAT=COMPRESSED"; //adding additional compression following server migration SD-747
+                + ")" + HASH_TABLE_CHARSET + " ROW_FORMAT=COMPRESSED"; //adding additional compression following server migration SD-747
         Statement statement = connection.createStatement();
         statement.executeUpdate(sql);
     }
@@ -307,7 +313,7 @@ public class TppRebulkFilterHelper {
                 + "record_hash char(128), "
                 + "record_exists boolean DEFAULT FALSE, "
                 + "process_record boolean DEFAULT TRUE, "
-                + "PRIMARY KEY (record_id))";
+                + "PRIMARY KEY (record_id))" + HASH_TABLE_CHARSET;
         statement = connection.createStatement();
         statement.executeUpdate(sql);
         statement.close();
@@ -331,7 +337,11 @@ public class TppRebulkFilterHelper {
                 + " INNER JOIN " + permTableName + " t"
                 + " ON t.record_id = s.record_id"
                 + " SET s.record_exists = true, "
-                + " s.process_record = IF ((t.dt_last_updated = " + formattedDateString + ") OR (s.record_hash != t.record_hash AND t.dt_last_updated < " + formattedDateString + "), true, false)";
+                + " s.process_record = IF ((t.dt_last_updated = " + formattedDateString + ") OR (CAST(s.record_hash AS BINARY) != CAST(t.record_hash AS BINARY) AND t.dt_last_updated < " + formattedDateString + "), true, false)";
+        //VHP: compare the hashes byte for byte. Both tables now name latin1_swedish_ci (HASH_TABLE_CHARSET), but hash
+        //tables created earlier keep whatever their database default was (utf8mb4_0900_as_cs in an earlier demo build's
+        //dump), and MySQL refuses to compare two collations of one character set ("Illegal mix of collations"). A hash is
+        //exact anyway.
         //the above logic goes:
         //set process record to true IF
         //    the table dt_last_updated is the same as the file being processed (i.e. if we failed when processing this batch before and are trying again)
